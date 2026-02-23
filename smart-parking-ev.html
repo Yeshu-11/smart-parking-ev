@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartPark — Distributed Parking & EV Charging</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070b14;--bg2:#0d1525;--bg3:#111d35;--card:#0f1a2e;--border:#1e3050;--accent:#00e5ff;--accent2:#7c3aed;--accent3:#10b981;--accent4:#f59e0b;--danger:#ef4444;--text:#e2e8f0;--muted:#64748b;--white:#ffffff;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+header{position:sticky;top:0;z-index:100;background:rgba(7,11,20,0.92);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 2rem;height:64px;display:flex;align-items:center;justify-content:space-between;}
+.logo{display:flex;align-items:center;gap:.75rem;font-family:'Space Mono',monospace;font-size:1.1rem;color:var(--accent);text-decoration:none;cursor:pointer;}
+.logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;}
+.header-right{display:flex;align-items:center;gap:1rem;}
+.city-badge{display:flex;align-items:center;gap:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.4rem .9rem;font-size:.85rem;color:var(--accent);cursor:pointer;transition:all .2s;}
+.city-badge:hover{border-color:var(--accent);}
+.user-btn{width:36px;height:36px;background:linear-gradient(135deg,var(--accent2),var(--accent));border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;cursor:pointer;border:none;color:white;}
+.app-container{position:relative;z-index:1;display:flex;height:calc(100vh - 64px);}
+.sidebar{width:240px;background:var(--bg2);border-right:1px solid var(--border);padding:1.5rem 1rem;display:flex;flex-direction:column;gap:.25rem;flex-shrink:0;}
+.sidebar-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.15em;color:var(--muted);padding:.5rem .75rem;margin-top:.5rem;}
+.nav-item{display:flex;align-items:center;gap:.75rem;padding:.65rem .75rem;border-radius:8px;cursor:pointer;transition:all .2s;color:var(--muted);font-size:.9rem;font-weight:500;border:1px solid transparent;}
+.nav-item:hover{background:var(--bg3);color:var(--text);}
+.nav-item.active{background:rgba(0,229,255,.08);color:var(--accent);border-color:rgba(0,229,255,.15);}
+.nav-icon{font-size:1rem;width:20px;text-align:center;}
+.main-content{flex:1;overflow-y:auto;padding:2rem;}
+.page{display:none;animation:fadeIn .3s ease;}
+.page.active{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.page-header{margin-bottom:2rem;}
+.page-title{font-size:1.75rem;font-weight:800;color:var(--white);margin-bottom:.4rem;}
+.page-subtitle{color:var(--muted);font-size:.9rem;}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:2rem;}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;position:relative;overflow:hidden;transition:border-color .2s;}
+.stat-card:hover{border-color:var(--accent);}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--stat-color,var(--accent));}
+.stat-label{font-size:.8rem;color:var(--muted);margin-bottom:.5rem;}
+.stat-value{font-size:2rem;font-weight:800;color:var(--white);font-family:'Space Mono',monospace;}
+.stat-sub{font-size:.75rem;margin-top:.35rem;}
+.stat-up{color:var(--accent3);}
+.stat-down{color:var(--danger);}
+.badge{font-size:.7rem;padding:.2rem .6rem;border-radius:4px;font-weight:600;font-family:'Space Mono',monospace;}
+.badge-green{background:rgba(16,185,129,.15);color:var(--accent3);}
+.badge-blue{background:rgba(0,229,255,.1);color:var(--accent);}
+.badge-yellow{background:rgba(245,158,11,.15);color:var(--accent4);}
+.badge-red{background:rgba(239,68,68,.15);color:var(--danger);}
+.badge-purple{background:rgba(124,58,237,.15);color:#a78bfa;}
+.section-title{font-size:1.1rem;font-weight:700;color:var(--white);margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;}
+.slots-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.75rem;margin-bottom:2rem;}
+.slot{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s;}
+.slot.available{border-color:rgba(16,185,129,.3);}
+.slot.available:hover{border-color:var(--accent3);background:rgba(16,185,129,.05);transform:translateY(-2px);}
+.slot.occupied{border-color:rgba(239,68,68,.2);opacity:.6;cursor:not-allowed;}
+.slot.ev.available:hover{border-color:var(--accent);background:rgba(0,229,255,.05);}
+.slot.selected-slot{border-color:var(--accent);background:rgba(0,229,255,.1);box-shadow:0 0 15px rgba(0,229,255,.2);}
+.slot-icon{font-size:1.5rem;margin-bottom:.4rem;}
+.slot-id{font-family:'Space Mono',monospace;font-size:.75rem;color:var(--muted);}
+.slot-status{font-size:.7rem;font-weight:600;margin-top:.3rem;}
+.slot-status.av{color:var(--accent3);}
+.slot-status.oc{color:var(--danger);}
+.slot-price{font-size:.75rem;color:var(--accent4);margin-top:.2rem;}
+.two-col{display:grid;grid-template-columns:1fr 380px;gap:1.5rem;align-items:start;}
+.booking-panel{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:1.5rem;position:sticky;top:1rem;}
+.panel-title{font-size:1rem;font-weight:700;color:var(--white);margin-bottom:1.25rem;padding-bottom:1rem;border-bottom:1px solid var(--border);}
+.form-group{margin-bottom:1rem;}
+.form-label{font-size:.8rem;color:var(--muted);margin-bottom:.4rem;display:block;}
+.form-input,.form-select{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.65rem .9rem;color:var(--text);font-family:'Outfit',sans-serif;font-size:.9rem;outline:none;transition:border-color .2s;appearance:none;}
+.form-input:focus,.form-select:focus{border-color:var(--accent);}
+.form-select option{background:var(--bg2);}
+.price-calc{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:1rem;margin:1rem 0;}
+.price-row{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:.4rem;color:var(--muted);}
+.price-row.total{color:var(--white);font-weight:700;font-size:1rem;padding-top:.5rem;margin-top:.4rem;border-top:1px solid var(--border);}
+.price-row span:last-child{color:var(--text);font-family:'Space Mono',monospace;}
+.price-row.total span:last-child{color:var(--accent);}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.7rem 1.4rem;border-radius:8px;font-family:'Outfit',sans-serif;font-size:.9rem;font-weight:600;cursor:pointer;border:none;transition:all .2s;}
+.btn-primary{background:linear-gradient(135deg,var(--accent),#0097a7);color:var(--bg);width:100%;}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px);box-shadow:0 4px 20px rgba(0,229,255,.3);}
+.btn-reserve{background:linear-gradient(135deg,var(--accent4),#d97706);color:var(--bg);width:100%;}
+.btn-reserve:hover{opacity:.9;transform:translateY(-1px);box-shadow:0 4px 20px rgba(245,158,11,.3);}
+.btn-pay{background:linear-gradient(135deg,var(--accent3),#059669);color:var(--bg);width:100%;}
+.btn-pay:hover{opacity:.9;transform:translateY(-1px);box-shadow:0 4px 20px rgba(16,185,129,.3);}
+.btn-secondary{background:var(--bg3);color:var(--text);border:1px solid var(--border);width:100%;}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent);}
+.btn-danger{background:rgba(239,68,68,.1);color:var(--danger);border:1px solid rgba(239,68,68,.2);}
+.btn-danger:hover{background:rgba(239,68,68,.2);}
+.btn-sm{padding:.3rem .75rem;font-size:.78rem;width:auto;}
+.table-wrapper{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:1.5rem;}
+table{width:100%;border-collapse:collapse;}
+thead tr{background:var(--bg3);border-bottom:1px solid var(--border);}
+th{padding:.85rem 1rem;text-align:left;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;}
+tbody tr{border-bottom:1px solid var(--border);transition:background .15s;}
+tbody tr:last-child{border-bottom:none;}
+tbody tr:hover{background:rgba(255,255,255,.02);}
+td{padding:.9rem 1rem;font-size:.875rem;color:var(--text);}
+.td-mono{font-family:'Space Mono',monospace;font-size:.8rem;}
+.toast-container{position:fixed;bottom:2rem;right:2rem;z-index:1000;display:flex;flex-direction:column;gap:.5rem;}
+.toast{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem 1.25rem;display:flex;align-items:center;gap:.75rem;min-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:slideIn .3s ease;font-size:.875rem;}
+.toast.success{border-left:3px solid var(--accent3);}
+.toast.error{border-left:3px solid var(--danger);}
+.toast.info{border-left:3px solid var(--accent);}
+@keyframes slideIn{from{transform:translateX(100px);opacity:0}to{transform:translateX(0);opacity:1}}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);z-index:500;display:flex;align-items:center;justify-content:center;padding:1rem;opacity:0;pointer-events:none;transition:opacity .2s;}
+.modal-overlay.open{opacity:1;pointer-events:all;}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:2rem;width:100%;max-width:480px;transform:scale(.95);transition:transform .2s;max-height:90vh;overflow-y:auto;}
+.modal-overlay.open .modal{transform:scale(1);}
+.modal-title{font-size:1.25rem;font-weight:700;color:var(--white);margin-bottom:.5rem;}
+.modal-sub{font-size:.875rem;color:var(--muted);margin-bottom:1.5rem;}
+.confirm-row{display:flex;justify-content:space-between;padding:.65rem 0;border-bottom:1px solid var(--border);font-size:.875rem;}
+.confirm-row:last-of-type{border-bottom:none;}
+.confirm-key{color:var(--muted);}
+.confirm-val{color:var(--white);font-weight:600;font-family:'Space Mono',monospace;font-size:.82rem;}
+.confirm-total .confirm-val{color:var(--accent);font-size:1rem;}
+.modal-actions{display:flex;gap:.75rem;margin-top:1.5rem;}
+.modal-actions .btn{flex:1;}
+.pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:1rem;}
+.pay-method{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:.9rem;cursor:pointer;transition:all .2s;text-align:center;}
+.pay-method:hover{border-color:var(--accent);}
+.pay-method.selected{border-color:var(--accent3);background:rgba(16,185,129,.08);}
+.pay-method-icon{font-size:1.4rem;margin-bottom:.3rem;}
+.pay-method-name{font-size:.8rem;font-weight:600;color:var(--white);}
+.pay-method-desc{font-size:.7rem;color:var(--muted);margin-top:.1rem;}
+.receipt{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:1.5rem;text-align:center;}
+.receipt-header{margin-bottom:1rem;}
+.receipt-logo{font-size:2rem;margin-bottom:.5rem;}
+.receipt-title{font-size:1.1rem;font-weight:700;color:var(--white);}
+.receipt-id{font-family:'Space Mono',monospace;font-size:.75rem;color:var(--muted);}
+.receipt-divider{border:none;border-top:1px dashed var(--border);margin:1rem 0;}
+.receipt-row{display:flex;justify-content:space-between;padding:.4rem 0;font-size:.85rem;}
+.receipt-key{color:var(--muted);}
+.receipt-val{color:var(--text);font-weight:600;}
+.receipt-total-row{display:flex;justify-content:space-between;padding:.65rem 0;font-size:1rem;font-weight:800;color:var(--white);}
+.receipt-total-row span:last-child{color:var(--accent3);}
+.receipt-paid{margin-top:1rem;display:inline-block;background:rgba(16,185,129,.15);color:var(--accent3);border:1px solid rgba(16,185,129,.3);border-radius:20px;padding:.4rem 1.2rem;font-weight:700;font-size:.85rem;}
+.login-wrapper{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:999;}
+.login-wrapper::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(0,229,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.04) 1px,transparent 1px);background-size:40px 40px;}
+.login-glow{position:absolute;width:600px;height:600px;background:radial-gradient(circle,rgba(124,58,237,.15) 0%,transparent 70%);pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);}
+.login-box{position:relative;z-index:1;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:2.5rem;width:100%;max-width:400px;box-shadow:0 25px 80px rgba(0,0,0,.5);}
+.login-logo{text-align:center;margin-bottom:2rem;}
+.login-logo .logo-icon{width:56px;height:56px;margin:0 auto 1rem;font-size:1.5rem;border-radius:14px;}
+.login-logo h1{font-family:'Space Mono',monospace;font-size:1.4rem;color:var(--accent);margin-bottom:.3rem;}
+.login-logo p{font-size:.85rem;color:var(--muted);}
+.demo-hint{font-size:.78rem;color:var(--muted);text-align:center;margin-top:1rem;padding:.75rem;background:var(--bg3);border-radius:8px;border:1px solid var(--border);}
+.charging-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem;}
+.charger-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;transition:all .2s;cursor:pointer;}
+.charger-card:hover{border-color:var(--accent);transform:translateY(-2px);}
+.charger-card.selected-charger{border-color:var(--accent);background:rgba(0,229,255,.05);box-shadow:0 0 20px rgba(0,229,255,.15);}
+.charger-card.busy{opacity:.6;cursor:not-allowed;}
+.charger-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem;}
+.charger-id{font-family:'Space Mono',monospace;font-size:.85rem;color:var(--white);font-weight:700;}
+.charger-type{font-size:.75rem;color:var(--muted);margin-top:.2rem;}
+.charger-power{font-size:2rem;font-weight:800;color:var(--accent);font-family:'Space Mono',monospace;margin:.5rem 0;}
+.charger-power span{font-size:.85rem;color:var(--muted);}
+.charger-rate{font-size:.8rem;color:var(--accent4);}
+.db-info{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin-bottom:1.5rem;}
+.db-info-title{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.75rem;}
+.db-tags{display:flex;flex-wrap:wrap;gap:.5rem;}
+.db-tag{font-size:.75rem;padding:.3rem .75rem;border-radius:20px;border:1px solid;font-family:'Space Mono',monospace;}
+.db-tag-frag{border-color:rgba(245,158,11,.4);color:var(--accent4);background:rgba(245,158,11,.05);}
+.db-tag-rep{border-color:rgba(0,229,255,.4);color:var(--accent);background:rgba(0,229,255,.05);}
+.db-tag-local{border-color:rgba(16,185,129,.4);color:var(--accent3);background:rgba(16,185,129,.05);}
+.city-card{flex:1;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:1.25rem;cursor:pointer;transition:all .2s;text-align:center;}
+.city-card:hover{border-color:var(--accent);}
+.city-card.selected{border-color:var(--accent);background:rgba(0,229,255,.05);}
+.city-emoji{font-size:2rem;margin-bottom:.5rem;}
+.city-name{font-weight:700;color:var(--white);}
+.city-info{font-size:.78rem;color:var(--muted);margin-top:.25rem;}
+.city-server{display:inline-block;margin-top:.5rem;font-size:.7rem;background:rgba(0,229,255,.1);color:var(--accent);padding:.2rem .6rem;border-radius:4px;font-family:'Space Mono',monospace;}
+.info-banner{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25);border-radius:10px;padding:.85rem 1rem;margin-bottom:1rem;font-size:.82rem;color:#fcd34d;display:flex;gap:.6rem;}
+::-webkit-scrollbar{width:6px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+@media(max-width:900px){.two-col{grid-template-columns:1fr;}.stats-row{grid-template-columns:repeat(2,1fr);}.sidebar{display:none;}}
+</style>
+</head>
+<body>
+
+<div class="login-wrapper" id="loginPage">
+  <div class="login-glow"></div>
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="logo-icon" style="background:linear-gradient(135deg,#00e5ff,#7c3aed)">🅿️</div>
+      <h1>SmartPark</h1>
+      <p>Distributed Parking & EV Charging System</p>
+    </div>
+    <div class="form-group"><label class="form-label">Username</label><input class="form-input" id="loginUser" value="user@smartpark.in"></div>
+    <div class="form-group"><label class="form-label">Password</label><input class="form-input" id="loginPass" type="password" value="park123"></div>
+    <div class="form-group"><label class="form-label">Select City</label>
+      <select class="form-select" id="loginCity">
+        <option value="Bangalore">Bangalore — DB Server: Site_BLR</option>
+        <option value="Tumkur">Tumkur — DB Server: Site_TKR</option>
+        <option value="Mysore">Mysore — DB Server: Site_MYS</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" onclick="doLogin()" style="margin-top:.5rem">🔐 Login & Connect to Server</button>
+    <div class="demo-hint">Demo: any username/password · Simulates distributed DB routing</div>
+  </div>
+</div>
+
+<div id="mainApp" style="display:none">
+<header>
+  <div class="logo" onclick="navigate('dashboard')"><div class="logo-icon">🅿️</div> SmartPark</div>
+  <div class="header-right">
+    <div class="city-badge" onclick="showCityModal()">🏙️ <span id="headerCity">Bangalore</span> <span style="color:var(--muted)">▾</span></div>
+    <div style="font-size:.78rem;color:var(--muted);font-family:'Space Mono',monospace" id="headerServer">Site_BLR</div>
+    <button class="user-btn" id="userBtn" onclick="doLogout()">U</button>
+  </div>
+</header>
+<div class="app-container">
+  <aside class="sidebar">
+    <div class="sidebar-label">Navigation</div>
+    <div class="nav-item active" onclick="navigate('dashboard')" id="nav-dashboard"><span class="nav-icon">📊</span> Dashboard</div>
+    <div class="nav-item" onclick="navigate('parking')" id="nav-parking"><span class="nav-icon">🅿️</span> Book Parking</div>
+    <div class="nav-item" onclick="navigate('reserve')" id="nav-reserve"><span class="nav-icon">📅</span> Reserve Slot</div>
+    <div class="nav-item" onclick="navigate('charging')" id="nav-charging"><span class="nav-icon">⚡</span> EV Charging</div>
+    <div class="nav-item" onclick="navigate('bookings')" id="nav-bookings"><span class="nav-icon">📋</span> My Bookings</div>
+    <div class="nav-item" onclick="navigate('billing')" id="nav-billing"><span class="nav-icon">💳</span> Billing & Pay</div>
+    <div class="sidebar-label">System</div>
+    <div class="nav-item" onclick="navigate('db')" id="nav-db"><span class="nav-icon">🗄️</span> DB Architecture</div>
+    <div class="nav-item" onclick="doLogout()" style="margin-top:auto;color:var(--danger)"><span class="nav-icon">🚪</span> Logout</div>
+  </aside>
+  <main class="main-content">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header"><div class="page-title">Dashboard</div><div class="page-subtitle" id="dashSubtitle">Connected to Site_BLR · Bangalore</div></div>
+      <div class="stats-row">
+        <div class="stat-card" style="--stat-color:#10b981"><div class="stat-label">Available Parking</div><div class="stat-value" id="statAvail">--</div><div class="stat-sub stat-up" id="statAvailSub">--</div></div>
+        <div class="stat-card" style="--stat-color:#ef4444"><div class="stat-label">Occupied Slots</div><div class="stat-value" id="statOccupied">--</div><div class="stat-sub stat-down" id="statOccupiedSub">--</div></div>
+        <div class="stat-card" style="--stat-color:#00e5ff"><div class="stat-label">EV Chargers Online</div><div class="stat-value" id="statEV">--</div><div class="stat-sub stat-up">Available now</div></div>
+        <div class="stat-card" style="--stat-color:#f59e0b"><div class="stat-label">My Bookings</div><div class="stat-value" id="statBookings">0</div><div class="stat-sub" style="color:var(--muted)">Total bookings</div></div>
+      </div>
+      <div class="db-info"><div class="db-info-title">🗄️ Database Distribution Strategy</div><div class="db-tags"><span class="db-tag db-tag-frag">Fragmentation: City-based horizontal sharding</span><span class="db-tag db-tag-rep">Replication: Rates & Emergency tables at all sites</span><span class="db-tag db-tag-local">Localization: Requests routed to nearest server</span></div></div>
+      <div class="two-col">
+        <div>
+          <div class="section-title">🏙️ City Server Status</div>
+          <div class="table-wrapper"><table><thead><tr><th>City</th><th>Server</th><th>Status</th><th>Slots</th><th>EV</th><th>Latency</th></tr></thead><tbody id="serverStatusTable"></tbody></table></div>
+          <div class="section-title">📋 Recent Activity</div>
+          <div class="table-wrapper"><table><thead><tr><th>ID</th><th>Slot</th><th>Type</th><th>Duration</th><th>Amount</th><th>Bill Status</th></tr></thead><tbody id="recentBookingsTable"></tbody></table></div>
+        </div>
+        <div>
+          <div class="section-title">⚡ EV Charging Rates <span class="badge badge-blue">REPLICATED</span></div>
+          <div class="table-wrapper"><table><thead><tr><th>Type</th><th>Power</th><th>Rate/hr</th></tr></thead><tbody id="ratesTable"></tbody></table></div>
+          <div class="section-title">🚨 Emergency Slots <span class="badge badge-red">REPLICATED</span></div>
+          <div class="table-wrapper"><table><thead><tr><th>Slot</th><th>City</th><th>Contact</th></tr></thead><tbody id="emergencyTable"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOOK PARKING -->
+    <div class="page" id="page-parking">
+      <div class="page-header"><div class="page-title">🅿️ Book Parking Slot</div><div class="page-subtitle" id="parkingSubtitle">Instant booking — slot reserved immediately</div></div>
+      <div class="two-col">
+        <div>
+          <div class="section-title">Available Slots <span class="badge badge-green" id="parkingAvailCount">--</span></div>
+          <div class="slots-grid" id="parkingSlots"></div>
+        </div>
+        <div>
+          <div class="booking-panel">
+            <div class="panel-title">📝 Instant Booking</div>
+            <div id="noSlotSelected" style="text-align:center;padding:2rem 0;color:var(--muted)"><div style="font-size:2.5rem;margin-bottom:.75rem">🅿️</div><div>Click a green slot to select it</div></div>
+            <div id="slotBookForm" style="display:none">
+              <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.85rem;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem">
+                <div style="font-size:1.5rem">🅿️</div>
+                <div><div style="font-weight:700;color:var(--white)" id="selectedSlotId">--</div><div style="font-size:.78rem;color:var(--muted)" id="selectedSlotType">--</div></div>
+              </div>
+              <div class="form-group"><label class="form-label">Vehicle Number</label><input class="form-input" id="vehicleNo" placeholder="KA-01-AB-1234" oninput="calcParkingPrice()"></div>
+              <div class="form-group"><label class="form-label">Duration (hours)</label>
+                <select class="form-select" id="parkingDuration" onchange="calcParkingPrice()">
+                  <option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option>
+                  <option value="4">4 hours</option><option value="6">6 hours</option><option value="8">8 hours</option>
+                  <option value="12">12 hours</option><option value="24">24 hours</option>
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">Vehicle Type</label>
+                <select class="form-select" id="vehicleType" onchange="calcParkingPrice()">
+                  <option value="2w">2-Wheeler (₹20/hr)</option><option value="4w">4-Wheeler (₹40/hr)</option><option value="heavy">Heavy Vehicle (₹80/hr)</option>
+                </select>
+              </div>
+              <div class="price-calc">
+                <div class="price-row"><span>Price per hour</span><span id="pricePerHour">₹0</span></div>
+                <div class="price-row"><span>Duration</span><span id="priceDuration">1 hr</span></div>
+                <div class="price-row"><span>GST (18%)</span><span id="priceGst">₹0</span></div>
+                <div class="price-row total"><span>Total Amount</span><span id="priceTotal">₹0</span></div>
+              </div>
+              <button class="btn btn-primary" onclick="confirmParkingBook()">🅿️ Confirm Booking</button>
+              <button class="btn btn-secondary" style="margin-top:.5rem" onclick="clearSlotSelection()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RESERVE SLOT -->
+    <div class="page" id="page-reserve">
+      <div class="page-header"><div class="page-title">📅 Reserve a Slot</div><div class="page-subtitle" id="reserveSubtitle">Advance reservation — pick a future date & time</div></div>
+      <div class="two-col">
+        <div>
+          <div class="section-title">All Slots <span class="badge badge-yellow" id="reserveAvailCount">--</span></div>
+          <div class="slots-grid" id="reserveSlots"></div>
+        </div>
+        <div>
+          <div class="booking-panel">
+            <div class="panel-title">📅 Advance Reservation</div>
+            <div class="info-banner">⚠️ Reservations hold your slot for 15 mins after the scheduled time. Reservation fee: 10% advance charge.</div>
+            <div id="noReserveSelected" style="text-align:center;padding:1.5rem 0;color:var(--muted)"><div style="font-size:2.5rem;margin-bottom:.75rem">📅</div><div>Click any available slot to reserve</div></div>
+            <div id="reserveForm" style="display:none">
+              <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.85rem;margin-bottom:1rem;display:flex;align-items:center;gap:.75rem">
+                <div style="font-size:1.5rem" id="reserveSlotIcon">🅿️</div>
+                <div><div style="font-weight:700;color:var(--white)" id="reserveSlotId">--</div><div style="font-size:.78rem;color:var(--muted)" id="reserveSlotType">--</div></div>
+              </div>
+              <div class="form-group"><label class="form-label">Vehicle Number</label><input class="form-input" id="resVehicleNo" placeholder="KA-01-AB-1234"></div>
+              <div class="form-group"><label class="form-label">Vehicle Type</label>
+                <select class="form-select" id="resVehicleType" onchange="calcReservePrice()">
+                  <option value="2w">2-Wheeler (₹20/hr)</option><option value="4w">4-Wheeler (₹40/hr)</option><option value="heavy">Heavy Vehicle (₹80/hr)</option>
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">Reservation Date</label><input class="form-input" id="resDate" type="date" oninput="calcReservePrice()"></div>
+              <div class="form-group"><label class="form-label">Start Time</label><input class="form-input" id="resTime" type="time" value="09:00" oninput="calcReservePrice()"></div>
+              <div class="form-group"><label class="form-label">Duration (hours)</label>
+                <select class="form-select" id="resDuration" onchange="calcReservePrice()">
+                  <option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option>
+                  <option value="4">4 hours</option><option value="6">6 hours</option><option value="8">8 hours</option>
+                </select>
+              </div>
+              <div class="price-calc">
+                <div class="price-row"><span>Price per hour</span><span id="resPricePerHour">₹0</span></div>
+                <div class="price-row"><span>Duration</span><span id="resPriceDuration">1 hr</span></div>
+                <div class="price-row"><span>Reservation fee (10%)</span><span id="resFee">₹0</span></div>
+                <div class="price-row"><span>GST (18%)</span><span id="resGst">₹0</span></div>
+                <div class="price-row total"><span>Total Amount</span><span id="resTotal">₹0</span></div>
+              </div>
+              <button class="btn btn-reserve" onclick="confirmReserve()">📅 Reserve Slot</button>
+              <button class="btn btn-secondary" style="margin-top:.5rem" onclick="clearReserveSelection()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EV CHARGING -->
+    <div class="page" id="page-charging">
+      <div class="page-header"><div class="page-title">⚡ EV Charging Stations</div><div class="page-subtitle" id="chargingSubtitle">Fast & regular EV chargers</div></div>
+      <div class="two-col">
+        <div>
+          <div class="section-title">Charging Points <span class="badge badge-blue" id="chargingAvailCount">--</span></div>
+          <div class="charging-grid" id="chargingGrid"></div>
+        </div>
+        <div>
+          <div class="booking-panel">
+            <div class="panel-title">⚡ Book EV Charger</div>
+            <div id="noChargerSelected" style="text-align:center;padding:2rem 0;color:var(--muted)"><div style="font-size:2.5rem;margin-bottom:.75rem">⚡</div><div>Select an available charger</div></div>
+            <div id="chargerBookForm" style="display:none">
+              <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.85rem;margin-bottom:1rem">
+                <div style="font-weight:700;color:var(--white)" id="selectedChargerName">--</div>
+                <div style="font-size:.78rem;color:var(--muted)" id="selectedChargerInfo">--</div>
+              </div>
+              <div class="form-group"><label class="form-label">Vehicle Number</label><input class="form-input" id="evVehicleNo" placeholder="KA-01-CD-5678" oninput="calcEVPrice()"></div>
+              <div class="form-group"><label class="form-label">Charging Duration</label>
+                <select class="form-select" id="evDuration" onchange="calcEVPrice()">
+                  <option value="0.5">30 minutes</option><option value="1">1 hour</option><option value="1.5">1.5 hours</option>
+                  <option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option>
+                </select>
+              </div>
+              <div class="price-calc">
+                <div class="price-row"><span>Charging rate/hr</span><span id="evRatePerHour">₹0</span></div>
+                <div class="price-row"><span>Duration</span><span id="evPriceDuration">1 hr</span></div>
+                <div class="price-row"><span>Energy cost</span><span id="evEnergy">₹0</span></div>
+                <div class="price-row total"><span>Total Amount</span><span id="evTotal">₹0</span></div>
+              </div>
+              <button class="btn btn-primary" onclick="confirmEvBook()">⚡ Confirm & Start Charging</button>
+              <button class="btn btn-secondary" style="margin-top:.5rem" onclick="clearChargerSelection()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MY BOOKINGS -->
+    <div class="page" id="page-bookings">
+      <div class="page-header"><div class="page-title">📋 My Bookings</div><div class="page-subtitle">Stored in <span id="bookingsSite">Site_BLR</span> — fragmented by city</div></div>
+      <div class="table-wrapper">
+        <table><thead><tr><th>ID</th><th>Type</th><th>Slot/Charger</th><th>Vehicle</th><th>Date & Time</th><th>Duration</th><th>Amount</th><th>Bill</th><th>Actions</th></tr></thead>
+        <tbody id="allBookingsTable"></tbody></table>
+      </div>
+      <div id="noBookingsMsg" style="text-align:center;padding:3rem;color:var(--muted);display:none"><div style="font-size:3rem;margin-bottom:1rem">📋</div><div>No bookings yet. Book a parking slot, reserve, or charge your EV!</div></div>
+    </div>
+
+    <!-- BILLING & PAY -->
+    <div class="page" id="page-billing">
+      <div class="page-header"><div class="page-title">💳 Billing & Payments</div><div class="page-subtitle">Pay outstanding bills and download receipts</div></div>
+      <div class="two-col">
+        <div>
+          <div class="section-title">💰 Outstanding Bills</div>
+          <div id="outstandingBills"></div>
+          <div class="section-title" style="margin-top:1.5rem">🧾 Payment History</div>
+          <div class="table-wrapper"><table><thead><tr><th>Receipt ID</th><th>Booking</th><th>Amount</th><th>Method</th><th>Date</th><th>Action</th></tr></thead><tbody id="paymentHistoryTable"></tbody></table></div>
+          <div id="noPaymentsMsg" style="text-align:center;padding:2rem;color:var(--muted);background:var(--card);border:1px solid var(--border);border-radius:12px;display:none"><div style="font-size:2rem;margin-bottom:.5rem">🧾</div>No payment history yet</div>
+        </div>
+        <div>
+          <div class="booking-panel">
+            <div class="panel-title">💳 Pay Bill</div>
+            <div id="noBillSelected" style="text-align:center;padding:2rem 0;color:var(--muted)"><div style="font-size:2.5rem;margin-bottom:.75rem">💳</div><div>Select a bill above to pay, or click 💳 Pay in My Bookings</div></div>
+            <div id="paymentForm" style="display:none">
+              <div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:1rem;margin-bottom:1rem">
+                <div style="font-size:.78rem;color:var(--muted)">Paying for</div>
+                <div style="font-weight:700;color:var(--white);font-family:'Space Mono',monospace;margin:.2rem 0" id="payBookingId">--</div>
+                <div style="font-size:1.6rem;font-weight:800;color:var(--accent)" id="payAmount">₹0</div>
+              </div>
+              <div class="form-label" style="margin-bottom:.6rem">Select Payment Method</div>
+              <div class="pay-methods" id="payMethodsGrid">
+                <div class="pay-method selected" onclick="selectPayMethod(this,'upi')"><div class="pay-method-icon">📱</div><div class="pay-method-name">UPI</div><div class="pay-method-desc">GPay / PhonePe</div></div>
+                <div class="pay-method" onclick="selectPayMethod(this,'card')"><div class="pay-method-icon">💳</div><div class="pay-method-name">Card</div><div class="pay-method-desc">Debit / Credit</div></div>
+                <div class="pay-method" onclick="selectPayMethod(this,'netbanking')"><div class="pay-method-icon">🏦</div><div class="pay-method-name">Net Banking</div><div class="pay-method-desc">All banks</div></div>
+                <div class="pay-method" onclick="selectPayMethod(this,'cash')"><div class="pay-method-icon">💵</div><div class="pay-method-name">Cash</div><div class="pay-method-desc">Pay at counter</div></div>
+              </div>
+              <div id="upiField" class="form-group"><label class="form-label">UPI ID</label><input class="form-input" id="upiId" placeholder="name@upi" value="user@okaxis"></div>
+              <div id="cardField" class="form-group" style="display:none">
+                <label class="form-label">Card Number</label><input class="form-input" id="cardNo" placeholder="**** **** **** ****" value="4111 1111 1111 1111" maxlength="19">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem"><input class="form-input" placeholder="MM/YY" value="12/27"><input class="form-input" placeholder="CVV" value="***" maxlength="3"></div>
+              </div>
+              <button class="btn btn-pay" onclick="processPayment()" style="margin-top:.25rem">✅ Pay Now</button>
+              <button class="btn btn-secondary" style="margin-top:.5rem" onclick="cancelPaySelection()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DB ARCHITECTURE -->
+    <div class="page" id="page-db">
+      <div class="page-header"><div class="page-title">🗄️ Database Architecture</div><div class="page-subtitle">Distributed design — fragmentation, replication & localization</div></div>
+      <div class="stats-row">
+        <div class="stat-card" style="--stat-color:#f59e0b"><div class="stat-label">DB Sites</div><div class="stat-value">3</div><div class="stat-sub" style="color:var(--muted)">BLR · TKR · MYS</div></div>
+        <div class="stat-card" style="--stat-color:#00e5ff"><div class="stat-label">Fragmented Tables</div><div class="stat-value">5</div><div class="stat-sub" style="color:var(--muted)">Horizontal sharding</div></div>
+        <div class="stat-card" style="--stat-color:#10b981"><div class="stat-label">Replicated Tables</div><div class="stat-value">2</div><div class="stat-sub" style="color:var(--muted)">At all 3 sites</div></div>
+        <div class="stat-card" style="--stat-color:#7c3aed"><div class="stat-label">Total Fragments</div><div class="stat-value">15</div><div class="stat-sub" style="color:var(--muted)">5 tables × 3 cities</div></div>
+      </div>
+      <div class="section-title">📐 Fragmentation Schema</div>
+      <div class="table-wrapper" style="margin-bottom:1.5rem">
+        <table><thead><tr><th>Table</th><th>Type</th><th>Fragment Key</th><th>Site_BLR</th><th>Site_TKR</th><th>Site_MYS</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td class="td-mono">ParkingSlot</td><td><span class="badge badge-yellow">Horizontal</span></td><td class="td-mono">city_id</td><td>✅ BLR rows</td><td>✅ TKR rows</td><td>✅ MYS rows</td><td style="color:var(--muted);font-size:.8rem">Each city's own slots only</td></tr>
+          <tr><td class="td-mono">EVCharger</td><td><span class="badge badge-yellow">Horizontal</span></td><td class="td-mono">city_id</td><td>✅ BLR rows</td><td>✅ TKR rows</td><td>✅ MYS rows</td><td style="color:var(--muted);font-size:.8rem">City-level charger inventory</td></tr>
+          <tr><td class="td-mono">Booking</td><td><span class="badge badge-yellow">Horizontal</span></td><td class="td-mono">city_id</td><td>✅ BLR bookings</td><td>✅ TKR bookings</td><td>✅ MYS bookings</td><td style="color:var(--muted);font-size:.8rem">Instant bookings by city</td></tr>
+          <tr><td class="td-mono">Reservation</td><td><span class="badge badge-yellow">Horizontal</span></td><td class="td-mono">city_id</td><td>✅ BLR reserv.</td><td>✅ TKR reserv.</td><td>✅ MYS reserv.</td><td style="color:var(--muted);font-size:.8rem">Advance reservations by city</td></tr>
+          <tr><td class="td-mono">Payment</td><td><span class="badge badge-yellow">Horizontal</span></td><td class="td-mono">city_id</td><td>✅ BLR payments</td><td>✅ TKR payments</td><td>✅ MYS payments</td><td style="color:var(--muted);font-size:.8rem">City-fragmented billing records</td></tr>
+          <tr><td class="td-mono">ChargingRate</td><td><span class="badge badge-blue">Replicated</span></td><td class="td-mono">— (all rows)</td><td>✅ Full copy</td><td>✅ Full copy</td><td>✅ Full copy</td><td style="color:var(--muted);font-size:.8rem">Read-heavy; fast local reads</td></tr>
+          <tr><td class="td-mono">EmergencySlot</td><td><span class="badge badge-blue">Replicated</span></td><td class="td-mono">— (all rows)</td><td>✅ Full copy</td><td>✅ Full copy</td><td>✅ Full copy</td><td style="color:var(--muted);font-size:.8rem">Always available at any site</td></tr>
+        </tbody></table>
+      </div>
+      <div class="section-title">🔄 Key SQL Schemas</div>
+      <div style="background:#0a0f1e;border:1px solid var(--border);border-radius:10px;padding:1.25rem;font-family:'Space Mono',monospace;font-size:.78rem;color:#a5f3fc;overflow-x:auto;line-height:1.7">
+        <span style="color:#94a3b8">-- Reservation (fragmented)</span><br>
+        <span style="color:#f472b6">CREATE TABLE</span> Reservation_BLR (<br>
+        &nbsp;&nbsp;reservation_id <span style="color:#34d399">INT PRIMARY KEY AUTO_INCREMENT</span>,<br>
+        &nbsp;&nbsp;slot_id <span style="color:#34d399">VARCHAR(20)</span>, vehicle_no <span style="color:#34d399">VARCHAR(20)</span>,<br>
+        &nbsp;&nbsp;scheduled_start <span style="color:#34d399">DATETIME</span>, duration_hours <span style="color:#34d399">DECIMAL(4,1)</span>,<br>
+        &nbsp;&nbsp;total_amount <span style="color:#34d399">DECIMAL(10,2)</span>, city_id <span style="color:#34d399">CHAR(3) DEFAULT 'BLR'</span>,<br>
+        &nbsp;&nbsp;status <span style="color:#34d399">ENUM('pending','confirmed','cancelled','completed')</span><br>
+        ) ENGINE=InnoDB;<br><br>
+        <span style="color:#94a3b8">-- Payment (fragmented)</span><br>
+        <span style="color:#f472b6">CREATE TABLE</span> Payment_BLR (<br>
+        &nbsp;&nbsp;payment_id <span style="color:#34d399">INT PRIMARY KEY AUTO_INCREMENT</span>,<br>
+        &nbsp;&nbsp;booking_id <span style="color:#34d399">INT</span>, amount <span style="color:#34d399">DECIMAL(10,2)</span>,<br>
+        &nbsp;&nbsp;payment_method <span style="color:#34d399">ENUM('upi','card','netbanking','cash')</span>,<br>
+        &nbsp;&nbsp;transaction_id <span style="color:#34d399">VARCHAR(40)</span>, paid_at <span style="color:#34d399">DATETIME</span>,<br>
+        &nbsp;&nbsp;city_id <span style="color:#34d399">CHAR(3) DEFAULT 'BLR'</span>, status <span style="color:#34d399">ENUM('success','failed','refunded')</span><br>
+        ) ENGINE=InnoDB;
+      </div>
+    </div>
+
+  </main>
+</div>
+</div>
+
+<!-- City Modal -->
+<div class="modal-overlay" id="cityModal">
+  <div class="modal">
+    <div class="modal-title">🏙️ Switch City</div>
+    <div class="modal-sub">Connects your session to that city's DB server.</div>
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      <div class="city-card" id="cityBLR" onclick="switchCity('Bangalore')"><div class="city-emoji">🏙️</div><div class="city-name">Bangalore</div><div class="city-info">80 slots · 20 EV chargers</div><div class="city-server">DB: Site_BLR</div></div>
+      <div class="city-card" id="cityTKR" onclick="switchCity('Tumkur')"><div class="city-emoji">🌆</div><div class="city-name">Tumkur</div><div class="city-info">40 slots · 10 EV chargers</div><div class="city-server">DB: Site_TKR</div></div>
+      <div class="city-card" id="cityMYS" onclick="switchCity('Mysore')"><div class="city-emoji">🏰</div><div class="city-name">Mysore</div><div class="city-info">60 slots · 15 EV chargers</div><div class="city-server">DB: Site_MYS</div></div>
+    </div>
+    <div style="margin-top:1rem"><button class="btn btn-secondary" onclick="closeCityModal()">Cancel</button></div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <div class="modal-title" id="confirmModalTitle">✅ Confirm Booking</div>
+    <div class="modal-sub">Review your details before confirming.</div>
+    <div id="confirmDetails"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeConfirmModal()">Cancel</button>
+      <button class="btn btn-primary" id="confirmBtn" onclick="finalizeBooking()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Payment Processing Modal -->
+<div class="modal-overlay" id="paymentModal">
+  <div class="modal" style="text-align:center">
+    <div style="font-size:3rem;margin-bottom:1rem" id="payModalIcon">💳</div>
+    <div class="modal-title" id="payModalTitle">Processing Payment...</div>
+    <div class="modal-sub" id="payModalSub">Please wait</div>
+    <div id="payModalProgress" style="background:var(--bg3);border-radius:8px;height:6px;overflow:hidden;margin:1rem 0">
+      <div id="payProgressBar" style="height:100%;background:linear-gradient(90deg,var(--accent3),var(--accent));width:0%;transition:width 1.5s ease;border-radius:8px"></div>
+    </div>
+    <div id="receiptArea" style="display:none;text-align:left"></div>
+    <div id="payModalActions" style="display:none;margin-top:1rem;display:none">
+      <button class="btn btn-pay" onclick="closePayModal()" style="margin-bottom:.5rem">✅ Done</button>
+      <button class="btn btn-secondary" style="margin-top:.5rem" onclick="printReceipt()">🖨️ Download Receipt</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const cityConfig={Bangalore:{server:'Site_BLR',code:'BLR',emoji:'🏙️'},Tumkur:{server:'Site_TKR',code:'TKR',emoji:'🌆'},Mysore:{server:'Site_MYS',code:'MYS',emoji:'🏰'}};
+const chargingRates=[{type:'Slow AC (3.3kW)',power:3.3,rate:45},{type:'Regular AC (7.2kW)',power:7.2,rate:80},{type:'Fast DC (50kW)',power:50,rate:180},{type:'Ultra Fast DC (150kW)',power:150,rate:320}];
+const emergencySlots=[{slot:'E-BLR-01',city:'Bangalore',contact:'+91-80-1234-5678'},{slot:'E-TKR-01',city:'Tumkur',contact:'+91-816-234-5678'},{slot:'E-MYS-01',city:'Mysore',contact:'+91-821-234-5678'}];
+const vehiclePrices={'2w':20,'4w':40,'heavy':80};
+let currentCity='Bangalore',currentUser='User';
+let selectedSlot=null,selectedCharger=null,selectedReserveSlot=null;
+let pendingBooking=null,payingBookingId=null,selectedPayMethod='upi';
+let bookings=[],payments=[],bookingCounter=1000,payCounter=5000;
+let citySlots={},cityChargers={};
+
+function generateSlots(city){
+  const code=cityConfig[city].code,count=city==='Bangalore'?20:city==='Mysore'?16:12;
+  return Array.from({length:count},(_,i)=>{const isEV=(i+1)%6===0,occ=Math.random()<0.25;return{id:`${code}-${String(i+1).padStart(3,'0')}`,type:isEV?'EV-enabled':'Standard',isEV,status:occ?'occupied':'available',price:isEV?60:40};});
+}
+function generateChargers(city){
+  const code=cityConfig[city].code,count=city==='Bangalore'?8:city==='Mysore'?6:4;
+  const types=[{label:'Slow AC',kw:3.3,rate:45},{label:'Regular AC',kw:7.2,rate:80},{label:'Fast DC',kw:50,rate:180},{label:'Ultra Fast DC',kw:150,rate:320}];
+  return Array.from({length:count},(_,i)=>{const t=types[i%4];return{id:`EV-${code}-${String(i+1).padStart(2,'0')}`,type:t.label,kw:t.kw,rate:t.rate,status:Math.random()<0.25?'busy':'available'};});
+}
+['Bangalore','Tumkur','Mysore'].forEach(c=>{citySlots[c]=generateSlots(c);cityChargers[c]=generateChargers(c);});
+
+function doLogin(){
+  currentCity=document.getElementById('loginCity').value;
+  currentUser=(document.getElementById('loginUser').value||'User').split('@')[0];
+  document.getElementById('loginPage').style.display='none';
+  document.getElementById('mainApp').style.display='block';
+  document.getElementById('userBtn').textContent=currentUser[0].toUpperCase();
+  updateCityUI();renderDashboard();navigate('dashboard');
+}
+function doLogout(){document.getElementById('loginPage').style.display='flex';document.getElementById('mainApp').style.display='none';}
+
+function navigate(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.getElementById('nav-'+page)?.classList.add('active');
+  if(page==='parking')renderParking();
+  else if(page==='reserve')renderReserve();
+  else if(page==='charging')renderCharging();
+  else if(page==='bookings')renderBookings();
+  else if(page==='billing')renderBilling();
+  else if(page==='dashboard')renderDashboard();
+}
+
+function updateCityUI(){
+  const cfg=cityConfig[currentCity];
+  document.getElementById('headerCity').textContent=currentCity;
+  document.getElementById('headerServer').textContent=cfg.server;
+  document.getElementById('dashSubtitle').textContent=`Connected to ${cfg.server} · ${currentCity}`;
+  ['parkingSubtitle','reserveSubtitle','chargingSubtitle'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=`${currentCity} — ${cfg.server}`;});
+  document.getElementById('bookingsSite').textContent=cfg.server;
+}
+function showCityModal(){
+  document.getElementById('cityModal').classList.add('open');
+  ['Bangalore','Tumkur','Mysore'].forEach(c=>document.getElementById('city'+cityConfig[c].code).classList.toggle('selected',c===currentCity));
+}
+function closeCityModal(){document.getElementById('cityModal').classList.remove('open');}
+function switchCity(city){
+  currentCity=city;closeCityModal();updateCityUI();
+  selectedSlot=null;selectedCharger=null;selectedReserveSlot=null;
+  renderDashboard();
+  toast(`🏙️ Switched to ${city} — Connected to ${cityConfig[city].server}`,'info');
+}
+
+function renderDashboard(){
+  const slots=citySlots[currentCity],chargers=cityChargers[currentCity];
+  const avail=slots.filter(s=>s.status==='available').length,occ=slots.filter(s=>s.status==='occupied').length;
+  const evAvail=chargers.filter(c=>c.status==='available').length;
+  document.getElementById('statAvail').textContent=avail;
+  document.getElementById('statOccupied').textContent=occ;
+  document.getElementById('statEV').textContent=evAvail;
+  document.getElementById('statBookings').textContent=bookings.length;
+  document.getElementById('statAvailSub').textContent=`${avail} of ${slots.length} free`;
+  document.getElementById('statOccupiedSub').textContent=`${Math.round(occ/slots.length*100)}% occupancy`;
+  document.getElementById('serverStatusTable').innerHTML=Object.entries(cityConfig).map(([city,cfg])=>{
+    const s=citySlots[city],c=cityChargers[city];
+    const av=s.filter(x=>x.status==='available').length,evav=c.filter(x=>x.status==='available').length;
+    return`<tr><td>${cfg.emoji} ${city}</td><td class="td-mono">${cfg.server}</td><td><span class="badge badge-green">Online</span></td><td class="td-mono">${av}/${s.length}</td><td class="td-mono">${evav}/${c.length}</td><td class="td-mono" style="color:${city===currentCity?'var(--accent3)':'var(--muted)'}">${city===currentCity?'2ms':city==='Bangalore'?'12ms':'8ms'}</td></tr>`;
+  }).join('');
+  const recent=bookings.slice(-5).reverse();
+  document.getElementById('recentBookingsTable').innerHTML=recent.length===0
+    ?'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.5rem">No bookings yet</td></tr>'
+    :recent.map(b=>`<tr><td class="td-mono">#${b.id}</td><td>${b.type==='ev'?'⚡':b.type==='reserve'?'📅':'🅿️'} ${b.slotId}</td><td><span class="badge ${b.type==='parking'?'badge-green':b.type==='ev'?'badge-blue':'badge-yellow'}">${b.type}</span></td><td>${b.duration}h</td><td class="td-mono" style="color:var(--accent4)">₹${b.amount}</td><td><span class="badge ${b.paid?'badge-green':'badge-yellow'}">${b.paid?'paid':'unpaid'}</span></td></tr>`).join('');
+  document.getElementById('ratesTable').innerHTML=chargingRates.map(r=>`<tr><td>${r.type}</td><td class="td-mono">${r.power}kW</td><td class="td-mono" style="color:var(--accent4)">₹${r.rate}/hr</td></tr>`).join('');
+  document.getElementById('emergencyTable').innerHTML=emergencySlots.map(e=>`<tr><td class="td-mono" style="color:var(--danger)">${e.slot}</td><td>${e.city}</td><td class="td-mono">${e.contact}</td></tr>`).join('');
+}
+
+// PARKING
+function renderParking(){
+  const slots=citySlots[currentCity];
+  document.getElementById('parkingAvailCount').textContent=`${slots.filter(s=>s.status==='available').length} available`;
+  document.getElementById('parkingSlots').innerHTML=slots.map(s=>`<div class="slot ${s.status} ${s.isEV?'ev':''} ${selectedSlot?.id===s.id?'selected-slot':''}" onclick="selectSlot('${s.id}')"><div class="slot-icon">${s.isEV?'⚡':'🚗'}</div><div class="slot-id">${s.id}</div><div class="slot-status ${s.status==='available'?'av':'oc'}">${s.status==='available'?'✓ Free':'✗ Occupied'}</div><div class="slot-price">₹${s.price}/hr</div></div>`).join('');
+}
+function selectSlot(id){
+  const s=citySlots[currentCity].find(x=>x.id===id);
+  if(!s||s.status==='occupied')return;
+  selectedSlot=s;
+  document.getElementById('noSlotSelected').style.display='none';
+  document.getElementById('slotBookForm').style.display='block';
+  document.getElementById('selectedSlotId').textContent=s.id;
+  document.getElementById('selectedSlotType').textContent=s.type;
+  calcParkingPrice();renderParking();
+}
+function clearSlotSelection(){selectedSlot=null;document.getElementById('noSlotSelected').style.display='block';document.getElementById('slotBookForm').style.display='none';renderParking();}
+function calcParkingPrice(){
+  if(!selectedSlot)return;
+  const dur=parseFloat(document.getElementById('parkingDuration').value),type=document.getElementById('vehicleType').value;
+  const base=vehiclePrices[type]||40,sub=base*dur,gst=Math.round(sub*.18),total=sub+gst;
+  document.getElementById('pricePerHour').textContent=`₹${base}`;
+  document.getElementById('priceDuration').textContent=`${dur} hr${dur>1?'s':''}`;
+  document.getElementById('priceGst').textContent=`₹${gst}`;
+  document.getElementById('priceTotal').textContent=`₹${total}`;
+}
+function confirmParkingBook(){
+  const vehicle=document.getElementById('vehicleNo').value.trim();
+  if(!vehicle){toast('Please enter vehicle number','error');return;}
+  const dur=parseFloat(document.getElementById('parkingDuration').value),type=document.getElementById('vehicleType').value,base=vehiclePrices[type];
+  const sub=base*dur,gst=Math.round(sub*.18),total=sub+gst;
+  pendingBooking={type:'parking',slotId:selectedSlot.id,vehicle,duration:dur,amount:total,city:currentCity,server:cityConfig[currentCity].server};
+  document.getElementById('confirmModalTitle').textContent='✅ Confirm Booking';
+  document.getElementById('confirmBtn').textContent='Confirm Booking';
+  document.getElementById('confirmDetails').innerHTML=`
+    <div class="confirm-row"><span class="confirm-key">Type</span><span class="confirm-val">🅿️ Instant Parking</span></div>
+    <div class="confirm-row"><span class="confirm-key">Slot</span><span class="confirm-val">${selectedSlot.id}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Vehicle</span><span class="confirm-val">${vehicle.toUpperCase()}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Duration</span><span class="confirm-val">${dur} hrs</span></div>
+    <div class="confirm-row"><span class="confirm-key">Rate + GST</span><span class="confirm-val">₹${base}/hr + 18%</span></div>
+    <div class="confirm-row confirm-total"><span class="confirm-key">Total</span><span class="confirm-val">₹${total}</span></div>
+    <div class="confirm-row"><span class="confirm-key">DB Fragment</span><span class="confirm-val">Booking_${cityConfig[currentCity].code}@${cityConfig[currentCity].server}</span></div>`;
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+// RESERVE
+function renderReserve(){
+  const slots=citySlots[currentCity];
+  document.getElementById('reserveAvailCount').textContent=`${slots.filter(s=>s.status==='available').length} available`;
+  const today=new Date().toISOString().split('T')[0];
+  if(!document.getElementById('resDate').value)document.getElementById('resDate').value=today;
+  document.getElementById('reserveSlots').innerHTML=slots.map(s=>`<div class="slot ${s.status} ${s.isEV?'ev':''} ${selectedReserveSlot?.id===s.id?'selected-slot':''}" onclick="selectReserveSlot('${s.id}')"><div class="slot-icon">${s.isEV?'⚡':'🚗'}</div><div class="slot-id">${s.id}</div><div class="slot-status ${s.status==='available'?'av':'oc'}">${s.status==='available'?'✓ Free':'✗ Occupied'}</div><div class="slot-price">₹${s.price}/hr</div></div>`).join('');
+}
+function selectReserveSlot(id){
+  const s=citySlots[currentCity].find(x=>x.id===id);
+  if(!s||s.status==='occupied')return;
+  selectedReserveSlot=s;
+  document.getElementById('noReserveSelected').style.display='none';
+  document.getElementById('reserveForm').style.display='block';
+  document.getElementById('reserveSlotId').textContent=s.id;
+  document.getElementById('reserveSlotType').textContent=s.type;
+  document.getElementById('reserveSlotIcon').textContent=s.isEV?'⚡':'🅿️';
+  calcReservePrice();renderReserve();
+}
+function clearReserveSelection(){selectedReserveSlot=null;document.getElementById('noReserveSelected').style.display='block';document.getElementById('reserveForm').style.display='none';renderReserve();}
+function calcReservePrice(){
+  if(!selectedReserveSlot)return;
+  const dur=parseFloat(document.getElementById('resDuration').value),type=document.getElementById('resVehicleType').value,base=vehiclePrices[type]||40;
+  const sub=base*dur,fee=Math.round(sub*.1),gst=Math.round((sub+fee)*.18),total=sub+fee+gst;
+  document.getElementById('resPricePerHour').textContent=`₹${base}`;
+  document.getElementById('resPriceDuration').textContent=`${dur} hr${dur>1?'s':''}`;
+  document.getElementById('resFee').textContent=`₹${fee}`;
+  document.getElementById('resGst').textContent=`₹${gst}`;
+  document.getElementById('resTotal').textContent=`₹${total}`;
+}
+function confirmReserve(){
+  const vehicle=document.getElementById('resVehicleNo').value.trim(),date=document.getElementById('resDate').value,time=document.getElementById('resTime').value;
+  if(!vehicle){toast('Please enter vehicle number','error');return;}
+  if(!date){toast('Please select a reservation date','error');return;}
+  const dur=parseFloat(document.getElementById('resDuration').value),type=document.getElementById('resVehicleType').value,base=vehiclePrices[type];
+  const sub=base*dur,fee=Math.round(sub*.1),gst=Math.round((sub+fee)*.18),total=sub+fee+gst;
+  const scheduled=`${date} ${time}`;
+  pendingBooking={type:'reserve',slotId:selectedReserveSlot.id,vehicle,duration:dur,amount:total,city:currentCity,server:cityConfig[currentCity].server,scheduled};
+  document.getElementById('confirmModalTitle').textContent='📅 Confirm Reservation';
+  document.getElementById('confirmBtn').textContent='Confirm Reservation';
+  document.getElementById('confirmDetails').innerHTML=`
+    <div class="confirm-row"><span class="confirm-key">Type</span><span class="confirm-val">📅 Advance Reservation</span></div>
+    <div class="confirm-row"><span class="confirm-key">Slot</span><span class="confirm-val">${selectedReserveSlot.id}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Vehicle</span><span class="confirm-val">${vehicle.toUpperCase()}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Scheduled</span><span class="confirm-val">${scheduled}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Duration</span><span class="confirm-val">${dur} hrs</span></div>
+    <div class="confirm-row"><span class="confirm-key">Reservation fee</span><span class="confirm-val">₹${fee} (10%)</span></div>
+    <div class="confirm-row"><span class="confirm-key">GST (18%)</span><span class="confirm-val">₹${gst}</span></div>
+    <div class="confirm-row confirm-total"><span class="confirm-key">Total</span><span class="confirm-val">₹${total}</span></div>
+    <div class="confirm-row"><span class="confirm-key">DB Fragment</span><span class="confirm-val">Reservation_${cityConfig[currentCity].code}@${cityConfig[currentCity].server}</span></div>`;
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+// CHARGING
+function renderCharging(){
+  const chargers=cityChargers[currentCity];
+  document.getElementById('chargingAvailCount').textContent=`${chargers.filter(c=>c.status==='available').length} available`;
+  document.getElementById('chargingGrid').innerHTML=chargers.map(ch=>`<div class="charger-card ${ch.status==='busy'?'busy':''} ${selectedCharger?.id===ch.id?'selected-charger':''}" onclick="selectCharger('${ch.id}')"><div class="charger-header"><div><div class="charger-id">${ch.id}</div><div class="charger-type">${ch.type}</div></div><span class="badge ${ch.status==='available'?'badge-green':'badge-red'}">${ch.status}</span></div><div class="charger-power">${ch.kw}<span> kW</span></div><div class="charger-rate">₹${ch.rate}/hour</div></div>`).join('');
+}
+function selectCharger(id){
+  const ch=cityChargers[currentCity].find(c=>c.id===id);
+  if(!ch||ch.status==='busy')return;
+  selectedCharger=ch;
+  document.getElementById('noChargerSelected').style.display='none';
+  document.getElementById('chargerBookForm').style.display='block';
+  document.getElementById('selectedChargerName').textContent=`${ch.id} — ${ch.type}`;
+  document.getElementById('selectedChargerInfo').textContent=`${ch.kw} kW · ₹${ch.rate}/hr`;
+  calcEVPrice();renderCharging();
+}
+function clearChargerSelection(){selectedCharger=null;document.getElementById('noChargerSelected').style.display='block';document.getElementById('chargerBookForm').style.display='none';renderCharging();}
+function calcEVPrice(){
+  if(!selectedCharger)return;
+  const dur=parseFloat(document.getElementById('evDuration').value),rate=selectedCharger.rate,energy=Math.round(rate*dur);
+  document.getElementById('evRatePerHour').textContent=`₹${rate}`;
+  document.getElementById('evPriceDuration').textContent=dur<1?`${dur*60} min`:`${dur} hr${dur>1?'s':''}`;
+  document.getElementById('evEnergy').textContent=`₹${energy}`;
+  document.getElementById('evTotal').textContent=`₹${energy}`;
+}
+function confirmEvBook(){
+  const vehicle=document.getElementById('evVehicleNo').value.trim();
+  if(!vehicle){toast('Please enter vehicle number','error');return;}
+  const dur=parseFloat(document.getElementById('evDuration').value),total=Math.round(selectedCharger.rate*dur);
+  pendingBooking={type:'ev',slotId:selectedCharger.id,vehicle,duration:dur,amount:total,city:currentCity,server:cityConfig[currentCity].server};
+  document.getElementById('confirmModalTitle').textContent='⚡ Confirm EV Charging';
+  document.getElementById('confirmBtn').textContent='Start Charging';
+  document.getElementById('confirmDetails').innerHTML=`
+    <div class="confirm-row"><span class="confirm-key">Type</span><span class="confirm-val">⚡ EV Charging</span></div>
+    <div class="confirm-row"><span class="confirm-key">Charger</span><span class="confirm-val">${selectedCharger.id}</span></div>
+    <div class="confirm-row"><span class="confirm-key">${selectedCharger.type}</span><span class="confirm-val">${selectedCharger.kw}kW</span></div>
+    <div class="confirm-row"><span class="confirm-key">Vehicle</span><span class="confirm-val">${vehicle.toUpperCase()}</span></div>
+    <div class="confirm-row"><span class="confirm-key">Duration</span><span class="confirm-val">${dur<1?dur*60+' min':dur+' hrs'}</span></div>
+    <div class="confirm-row confirm-total"><span class="confirm-key">Total</span><span class="confirm-val">₹${total}</span></div>
+    <div class="confirm-row"><span class="confirm-key">DB Fragment</span><span class="confirm-val">Booking_${cityConfig[currentCity].code}@${cityConfig[currentCity].server}</span></div>`;
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+// FINALIZE
+function closeConfirmModal(){document.getElementById('confirmModal').classList.remove('open');pendingBooking=null;}
+function finalizeBooking(){
+  if(!pendingBooking) return;
+  // capture pending booking before closing modal (closing clears pendingBooking)
+  const b = pendingBooking;
+  const id = ++bookingCounter;
+  closeConfirmModal();
+  if (b.type === 'parking') { const s = citySlots[b.city].find(x => x.id === b.slotId); if (s) s.status = 'occupied'; clearSlotSelection(); }
+  else if (b.type === 'ev') { const ch = cityChargers[b.city].find(c => c.id === b.slotId); if (ch) ch.status = 'busy'; clearChargerSelection(); }
+  else if (b.type === 'reserve') { clearReserveSelection(); }
+  bookings.push({ ...b, id, time: new Date(), paid: false });
+  renderDashboard();
+  toast(`✅ Booking #${id} confirmed! ₹${b.amount} bill added — go to Billing to pay.`, 'success');
+  setTimeout(() => navigate('bookings'), 1200);
+}
+
+// BOOKINGS TABLE
+function renderBookings(){
+  const tbody=document.getElementById('allBookingsTable');
+  if(bookings.length===0){document.getElementById('noBookingsMsg').style.display='block';tbody.innerHTML='';return;}
+  document.getElementById('noBookingsMsg').style.display='none';
+  tbody.innerHTML=bookings.slice().reverse().map(b=>`<tr>
+    <td class="td-mono">#${b.id}</td>
+    <td><span class="badge ${b.type==='parking'?'badge-green':b.type==='ev'?'badge-blue':'badge-yellow'}">${b.type==='parking'?'🅿️':b.type==='ev'?'⚡':'📅'} ${b.type}</span></td>
+    <td class="td-mono">${b.slotId}</td>
+    <td class="td-mono">${b.vehicle.toUpperCase()}</td>
+    <td style="font-size:.8rem">${b.type==='reserve'?b.scheduled:new Date(b.time).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</td>
+    <td>${b.duration<1?b.duration*60+' min':b.duration+' hrs'}</td>
+    <td class="td-mono" style="color:var(--accent4)">₹${b.amount}</td>
+    <td><span class="badge ${b.paid?'badge-green':'badge-yellow'}">${b.paid?'✅ Paid':'⏳ Unpaid'}</span></td>
+    <td style="display:flex;gap:.4rem;flex-wrap:wrap">
+      ${!b.paid?`<button class="btn btn-pay btn-sm" onclick="quickPay(${b.id})">💳 Pay</button>`:'<button class="btn btn-secondary btn-sm" onclick="viewReceiptById('+b.id+')">🧾</button>'}
+      ${!b.paid?`<button class="btn btn-danger btn-sm" onclick="cancelBooking(${b.id})">Cancel</button>`:''}
+    </td></tr>`).join('');
+}
+function cancelBooking(id){
+  const b=bookings.find(x=>x.id===id);if(!b)return;
+  if(b.type==='parking'){const s=citySlots[b.city].find(x=>x.id===b.slotId);if(s)s.status='available';}
+  else if(b.type==='ev'){const ch=cityChargers[b.city].find(c=>c.id===b.slotId);if(ch)ch.status='available';}
+  bookings=bookings.filter(x=>x.id!==id);
+  renderBookings();renderDashboard();renderBilling();
+  toast(`🗑️ Booking #${id} cancelled.`,'info');
+}
+function quickPay(id){navigate('billing');setTimeout(()=>selectBillToPay(id),100);}
+function viewReceiptById(bookingId){
+  const p=payments.find(x=>x.bookingId===bookingId);
+  if(p)viewReceipt(p.id);else toast('Receipt not found','error');
+}
+
+// BILLING
+function renderBilling(){
+  const unpaid=bookings.filter(b=>!b.paid);
+  document.getElementById('outstandingBills').innerHTML=unpaid.length===0
+    ?`<div style="text-align:center;padding:3rem;color:var(--muted);background:var(--card);border:1px solid var(--border);border-radius:12px"><div style="font-size:3rem;margin-bottom:1rem">✅</div><div>No outstanding bills</div></div>`
+    :`<div class="table-wrapper"><table><thead><tr><th>Booking ID</th><th>Type</th><th>Slot</th><th>Scheduled</th><th>Amount</th><th>City</th><th>Action</th></tr></thead><tbody>${
+      unpaid.map(b=>`<tr><td class="td-mono">#${b.id}</td><td>${b.type==='parking'?'🅿️ Parking':b.type==='ev'?'⚡ EV':'📅 Reserve'}</td><td class="td-mono">${b.slotId}</td><td style="font-size:.8rem">${b.type==='reserve'?b.scheduled:new Date(b.time).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</td><td class="td-mono" style="color:var(--accent4);font-weight:700">₹${b.amount}</td><td>${cityConfig[b.city].emoji} ${b.city}</td><td><button class="btn btn-pay btn-sm" onclick="selectBillToPay(${b.id})">💳 Pay Now</button></td></tr>`).join('')
+    }</tbody></table></div>`;
+  const histEl=document.getElementById('paymentHistoryTable');
+  const noPayEl=document.getElementById('noPaymentsMsg');
+  if(payments.length===0){noPayEl.style.display='block';histEl.innerHTML='';}
+  else{
+    noPayEl.style.display='none';
+    histEl.innerHTML=payments.slice().reverse().map(p=>`<tr><td class="td-mono" style="color:var(--accent3)">${p.receiptId}</td><td class="td-mono">#${p.bookingId}</td><td class="td-mono" style="color:var(--accent4)">₹${p.amount}</td><td><span class="badge badge-purple">${p.method.toUpperCase()}</span></td><td style="font-size:.8rem">${new Date(p.time).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}</td><td><button class="btn btn-secondary btn-sm" onclick="viewReceipt(${p.id})">🧾 Receipt</button></td></tr>`).join('');
+  }
+}
+function selectBillToPay(id){
+  const b=bookings.find(x=>x.id===id);if(!b)return;
+  payingBookingId=id;
+  document.getElementById('noBillSelected').style.display='none';
+  document.getElementById('paymentForm').style.display='block';
+  document.getElementById('payBookingId').textContent=`#${id} — ${b.slotId} (${b.type})`;
+  document.getElementById('payAmount').textContent=`₹${b.amount}`;
+  document.querySelectorAll('.pay-method').forEach(m=>m.classList.remove('selected'));
+  document.querySelectorAll('.pay-method')[0].classList.add('selected');
+  selectedPayMethod='upi';
+  document.getElementById('upiField').style.display='block';
+  document.getElementById('cardField').style.display='none';
+}
+function cancelPaySelection(){payingBookingId=null;document.getElementById('noBillSelected').style.display='block';document.getElementById('paymentForm').style.display='none';}
+function selectPayMethod(el,method){
+  document.querySelectorAll('.pay-method').forEach(m=>m.classList.remove('selected'));
+  el.classList.add('selected');selectedPayMethod=method;
+  document.getElementById('upiField').style.display=method==='upi'?'block':'none';
+  document.getElementById('cardField').style.display=method==='card'?'block':'none';
+}
+function processPayment(){
+  if(!payingBookingId){toast('No bill selected','error');return;}
+  const b=bookings.find(x=>x.id===payingBookingId);if(!b)return;
+  if(selectedPayMethod==='upi'&&!document.getElementById('upiId').value.includes('@')){toast('Enter a valid UPI ID','error');return;}
+  const modal=document.getElementById('paymentModal');
+  document.getElementById('payModalIcon').textContent='⏳';
+  document.getElementById('payModalTitle').textContent='Processing Payment...';
+  document.getElementById('payModalSub').textContent=`₹${b.amount} via ${selectedPayMethod.toUpperCase()}`;
+  document.getElementById('payModalProgress').style.display='block';
+  document.getElementById('receiptArea').style.display='none';
+  document.getElementById('payModalActions').style.display='none';
+  modal.classList.add('open');
+  setTimeout(()=>{document.getElementById('payProgressBar').style.width='100%';},50);
+  setTimeout(()=>{
+    b.paid=true;
+    const pid=++payCounter;
+    const receiptId=`RCPT-${cityConfig[b.city].code}-${pid}`;
+    const txnId=`TXN${Date.now()}`;
+    const pData={id:pid,receiptId,bookingId:b.id,amount:b.amount,method:selectedPayMethod,txnId,time:new Date(),city:b.city};
+    payments.push(pData);
+    document.getElementById('payModalIcon').textContent='🎉';
+    document.getElementById('payModalTitle').textContent='Payment Successful!';
+    document.getElementById('payModalSub').textContent=`Transaction: ${txnId}`;
+    document.getElementById('payModalProgress').style.display='none';
+    document.getElementById('receiptArea').style.display='block';
+    document.getElementById('receiptArea').innerHTML=buildReceiptHTML(b,pData);
+    document.getElementById('payModalActions').style.display='block';
+    cancelPaySelection();renderBilling();renderBookings();renderDashboard();
+    toast(`💳 Payment of ₹${b.amount} successful! Receipt: ${receiptId}`,'success');
+  },2000);
+}
+function buildReceiptHTML(b,p){
+  const typeLabel=b.type==='parking'?'🅿️ Parking':b.type==='ev'?'⚡ EV Charging':'📅 Reservation';
+  return`<div class="receipt"><div class="receipt-header"><div class="receipt-logo">🅿️</div><div class="receipt-title">SmartPark</div><div class="receipt-id">${p.receiptId}</div></div><hr class="receipt-divider"><div class="receipt-row"><span class="receipt-key">Service</span><span class="receipt-val">${typeLabel}</span></div><div class="receipt-row"><span class="receipt-key">Slot/Charger</span><span class="receipt-val">${b.slotId}</span></div><div class="receipt-row"><span class="receipt-key">Vehicle</span><span class="receipt-val">${b.vehicle.toUpperCase()}</span></div><div class="receipt-row"><span class="receipt-key">Duration</span><span class="receipt-val">${b.duration<1?b.duration*60+' min':b.duration+' hrs'}</span></div>${b.type==='reserve'?`<div class="receipt-row"><span class="receipt-key">Scheduled</span><span class="receipt-val">${b.scheduled}</span></div>`:''}<div class="receipt-row"><span class="receipt-key">City / Server</span><span class="receipt-val">${cityConfig[b.city].emoji} ${b.city} / ${cityConfig[b.city].server}</span></div><hr class="receipt-divider"><div class="receipt-row"><span class="receipt-key">Payment Method</span><span class="receipt-val">${p.method.toUpperCase()}</span></div><div class="receipt-row"><span class="receipt-key">Transaction ID</span><span class="receipt-val" style="font-size:.72rem">${p.txnId}</span></div><div class="receipt-row"><span class="receipt-key">Paid At</span><span class="receipt-val">${new Date(p.time).toLocaleString('en-IN')}</span></div><hr class="receipt-divider"><div class="receipt-total-row"><span>Total Paid</span><span>₹${b.amount}</span></div><div><span class="receipt-paid">✅ PAYMENT SUCCESSFUL</span></div></div>`;
+}
+function closePayModal(){
+  document.getElementById('paymentModal').classList.remove('open');
+  document.getElementById('payProgressBar').style.width='0%';
+}
+function viewReceipt(pid){
+  const p=payments.find(x=>x.id===pid),b=bookings.find(x=>x.id===p?.bookingId);
+  if(!p||!b)return;
+  document.getElementById('payModalIcon').textContent='🧾';
+  document.getElementById('payModalTitle').textContent='Payment Receipt';
+  document.getElementById('payModalSub').textContent=p.receiptId;
+  document.getElementById('payModalProgress').style.display='none';
+  document.getElementById('receiptArea').style.display='block';
+  document.getElementById('receiptArea').innerHTML=buildReceiptHTML(b,p);
+  document.getElementById('payModalActions').style.display='block';
+  document.getElementById('paymentModal').classList.add('open');
+}
+function printReceipt(){
+  const content=document.getElementById('receiptArea').innerHTML;
+  const w=window.open('','_blank');
+  w.document.write(`<html><head><title>SmartPark Receipt</title><style>body{font-family:Arial,sans-serif;padding:2rem;max-width:420px;margin:0 auto;background:#fff;color:#000}.receipt{border:1px solid #ccc;border-radius:8px;padding:1.5rem}.receipt-header{text-align:center;margin-bottom:1rem}.receipt-logo{font-size:2rem}.receipt-title{font-size:1.2rem;font-weight:bold}.receipt-id{font-size:.8rem;color:#666}.receipt-row{display:flex;justify-content:space-between;padding:.4rem 0;border-bottom:1px solid #eee;font-size:.85rem}.receipt-key{color:#666}.receipt-val{font-weight:600}.receipt-divider{border:none;border-top:1px dashed #ccc;margin:.75rem 0}.receipt-total-row{display:flex;justify-content:space-between;font-weight:bold;font-size:1rem;padding:.5rem 0}.receipt-total-row span:last-child{color:green}.receipt-paid{display:block;text-align:center;margin-top:1rem;color:green;font-weight:bold;border:1px solid green;padding:.3rem 1rem;border-radius:20px;display:inline-block}</style></head><body>${content}<p style="text-align:center;color:#999;font-size:.75rem;margin-top:1.5rem">Thank you for using SmartPark!</p></body></html>`);
+  w.document.close();w.print();
+}
+
+function toast(msg,type='info'){
+  const el=document.createElement('div');
+  el.className=`toast ${type}`;
+  el.innerHTML=`<span>${type==='success'?'✅':type==='error'?'❌':'ℹ️'}</span><span>${msg}</span>`;
+  document.getElementById('toastContainer').appendChild(el);
+  setTimeout(()=>el.remove(),4500);
+}
+
+updateCityUI();
+document.getElementById('resDate').value=new Date().toISOString().split('T')[0];
+</script>
+</body>
+</html>

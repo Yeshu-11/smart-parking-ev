@@ -1,0 +1,23 @@
+{
+  "chargers": [
+    {
+      "id": 1,
+      "type": "fast",
+      "status": "available"
+    },
+    {
+      "id": 2,
+      "type": "fast",
+      "status": "available"
+    },
+    {
+      "id": 3,
+      "type": "slow",
+      "status": "available"
+    }
+  ],
+  "reservations": [],
+  "bills": [],
+  "nextId": 1,
+  "nextBillId": 1
+}
