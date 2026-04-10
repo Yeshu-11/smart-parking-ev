@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#070b14;--bg2:#0d1525;--bg3:#111d35;--card:#0f1a2e;--border:#1e3050;--accent:#00e5ff;--accent2:#7c3aed;--accent3:#10b981;--accent4:#f59e0b;--danger:#ef4444;--text:#e2e8f0;--muted:#64748b;--white:#ffffff;}
+html[data-theme='light']{--bg:#f8fafc;--bg2:#ffffff;--bg3:#f1f5f9;--card:#ffffff;--border:#cbd5e1;--accent:#0f172a;--accent2:#4338ca;--accent3:#047857;--accent4:#b45309;--danger:#b91c1c;--text:#0f172a;--muted:#475569;--white:#111827;}
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
 body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
@@ -14,6 +15,8 @@ header{position:sticky;top:0;z-index:100;background:rgba(7,11,20,0.92);backdrop-
 .logo{display:flex;align-items:center;gap:.75rem;font-family:'Space Mono',monospace;font-size:1.1rem;color:var(--accent);text-decoration:none;cursor:pointer;}
 .logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;}
 .header-right{display:flex;align-items:center;gap:1rem;}
+.theme-toggle{width:36px;height:36px;background:var(--bg3);border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;cursor:pointer;color:var(--text);transition:all .2s;border:none;}
+.theme-toggle:hover{background:var(--card);border-color:var(--accent);}
 .city-badge{display:flex;align-items:center;gap:.5rem;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:.4rem .9rem;font-size:.85rem;color:var(--accent);cursor:pointer;transition:all .2s;}
 .city-badge:hover{border-color:var(--accent);}
 .user-btn{width:36px;height:36px;background:linear-gradient(135deg,var(--accent2),var(--accent));border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;cursor:pointer;border:none;color:white;}
@@ -203,6 +206,7 @@ td{padding:.9rem 1rem;font-size:.875rem;color:var(--text);}
   <div class="header-right">
     <div class="city-badge" onclick="showCityModal()">🏙️ <span id="headerCity">Bangalore</span> <span style="color:var(--muted)">▾</span></div>
     <div style="font-size:.78rem;color:var(--muted);font-family:'Space Mono',monospace" id="headerServer">Site_BLR</div>
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle theme">🌙</button>
     <button class="user-btn" id="userBtn" onclick="doLogout()">U</button>
   </div>
 </header>
@@ -525,6 +529,25 @@ const cityConfig={Bangalore:{server:'Site_BLR',code:'BLR',emoji:'🏙️'},Tumku
 const chargingRates=[{type:'Slow AC (3.3kW)',power:3.3,rate:45},{type:'Regular AC (7.2kW)',power:7.2,rate:80},{type:'Fast DC (50kW)',power:50,rate:180},{type:'Ultra Fast DC (150kW)',power:150,rate:320}];
 const emergencySlots=[{slot:'E-BLR-01',city:'Bangalore',contact:'+91-80-1234-5678'},{slot:'E-TKR-01',city:'Tumkur',contact:'+91-816-234-5678'},{slot:'E-MYS-01',city:'Mysore',contact:'+91-821-234-5678'}];
 const vehiclePrices={'2w':20,'4w':40,'heavy':80};
+const themeStorageKey='smartpark-theme';
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  const btn=document.getElementById('themeToggle');
+  if(btn) btn.textContent = theme==='light' ? '☀️' : '🌙';
+  if(theme==='light') btn.title='Switch to dark mode';
+  else btn.title='Switch to light mode';
+  localStorage.setItem(themeStorageKey,theme);
+}
+function toggleTheme(){
+  const current=document.documentElement.dataset.theme||'dark';
+  setTheme(current==='light' ? 'dark' : 'light');
+}
+function initTheme(){
+  const stored=localStorage.getItem(themeStorageKey);
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const initial = stored==='light'||stored==='dark' ? stored : (prefersDark ? 'dark' : 'light');
+  setTheme(initial);
+}
 let currentCity='Bangalore',currentUser='User';
 let selectedSlot=null,selectedCharger=null,selectedReserveSlot=null;
 let pendingBooking=null,payingBookingId=null,selectedPayMethod='upi';
@@ -901,6 +924,7 @@ function toast(msg,type='info'){
   setTimeout(()=>el.remove(),4500);
 }
 
+initTheme();
 updateCityUI();
 document.getElementById('resDate').value=new Date().toISOString().split('T')[0];
 </script>
